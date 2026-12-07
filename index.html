@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>小老師批量輸入系統 V2.1</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { padding: 20px; background-color: #f8f9fa; font-family: "Microsoft JhengHei", sans-serif; }
+    .container { max-width: 1200px; background: white; padding: 30px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+    .student-row { background: #f8f9fa; padding: 15px 15px 15px 15px; border-radius: 6px; margin-bottom: 15px; border-left: 5px solid #0d6efd; position: relative; }
+    .student-row.new-row { animation: flash 1s ease-out; }
+    @keyframes flash { from { background: #dbe8ff; } to { background: #f8f9fa; } }
+    .row-title { font-weight: bold; color: #0d6efd; margin-bottom: 8px; }
+    .remove-btn { position: absolute; top: 12px; right: 12px; }
+    .add-bar { border: 2px dashed #ced4da; border-radius: 6px; padding: 12px; text-align: center; }
+    #loadingOverlay { position: fixed; top:0; left:0; width:100%; height:100%; background: rgba(255,255,255,0.8); z-index:9999; display:flex; justify-content:center; align-items:center; flex-direction:column; }
+    @media (max-width: 576px) { body { padding: 8px; } .container { padding: 15px; } }
+  </style>
+</head>
+<body>
+
+<div id="loadingOverlay">
+  <div class="spinner-border text-primary mb-2" role="status"></div>
+  <h5 class="text-secondary" id="loadingText">正在從 Google 試算表同步課程選單，請稍候...</h5>
+</div>
+
+<div class="container">
+  <h2 class="mb-4 text-center text-primary">小老師與獎勵資料批量輸入系統</h2>
+
+  <form id="mainForm" novalidate>
+    <div class="card mb-4">
+      <div class="card-header bg-primary text-white">基本資料</div>
+      <div class="card-body">
+        <div class="row">
+          <div class="col-md-4 mb-2">
+            <label for="teacher" class="form-label fw-bold">任課老師姓名：</label>
+            <input type="text" class="form-control" id="teacher" required placeholder="請輸入老師姓名">
+            <div class="form-text">下次開啟會自動帶入</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card mb-4">
+      <div class="card-header bg-secondary text-white d-flex justify-content-between align-items-center">
+        <span>學生與課程獎勵名單</span>
+        <span class="badge bg-light text-dark" id="rowCount">共 0 筆</span>
+      </div>
+      <div class="card-body">
+        <div id="studentContainer"></div>
+
+        <!-- 新增按鈕放在名單最下方 -->
+        <div class="add-bar">
+          <button type="button" class="btn btn-outline-primary me-2 mb-1" id="addStudentBtn">+ 新增一筆空白資料</button>
+          <button type="button" class="btn btn-outline-secondary mb-1" id="copyStudentBtn">+ 複製上一筆（沿用課程、班級、獎勵）</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="text-center">
+      <button type="submit" class="btn btn-success btn-lg" id="submitBtn">確認並送出資料</button>
+    </div>
+  </form>
+</div>
+
+<script>
+  // ================== 設定區（上線前請修改） ==================
+  // Apps Script 部署後的網址，結尾必須是 /exec
+  const API_URL = 'https://script.google.com/macros/s/AKfycbwt2uxUUX_QmwuxfFuOxHNHrPupeBD2GEHEyh_mXK-wrMXJB_QmwIR5FKaRNNTuxyJy/exec';
+  // 必須和 code.gs 裡的 API_TOKEN 一樣
+  const API_TOKEN = 'whs0921878tutor';
+  // ===========================================================
+
+  let courseTree = {};
+  let rewardOptions = [];
+  let rowSeq = 0;
+  const TEACHER_KEY = 'tutorBatch_teacher';
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+  // 轉義特殊字元，避免選項內容含引號或 < > 時破版
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function buildOptions(placeholder, items) {
+    return `<option value="" disabled selected>${esc(placeholder)}</option>` +
+      items.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+  }
+
+  // 填入下拉選單；只有一個選項時自動選取
+  function fillSelect(select, placeholder, items) {
+    select.innerHTML = buildOptions(placeholder, items);
+    select.disabled = items.length === 0;
+    if (items.length === 1) select.value = items[0];
+  }
+
+  function resetSelect(select, text) {
+    select.innerHTML = `<option value="">${esc(text)}</option>`;
+    select.disabled = true;
+  }
+
+  function showLoading(show, text) {
+    if (text) $('#loadingText').innerText = text;
+    $('#loadingOverlay').style.display = show ? 'flex' : 'none';
+  }
+
+  // ---------- 初始化 ----------
+  window.onload = function() {
+    const saved = localStorage.getItem(TEACHER_KEY);
+    if (saved) $('#teacher').value = saved;
+
+    if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(API_URL)) {
+      showLoading(false);
+      alert("🚨 尚未設定 API_URL：請在 index.html 最上方貼上 Apps Script 部署網址（結尾是 /exec）。");
+      return;
+    }
+
+    api('GET', { action: 'getSetupData' }).then(function(data) {
+      showLoading(false);
+      if (data.error) { alert("🚨 系統提示：\n" + data.error); return; }
+
+      courseTree = data.courseTree;
+      rewardOptions = data.rewards;
+
+      if (Object.keys(courseTree).length === 0) {
+        alert("🚨 錯誤：未能成功建立任何年級選項，請確認後台試算表的 A~D 欄是否都有填寫文字！");
+        return;
+      }
+      addStudentRow(false);
+    }).catch(function(err) {
+      showLoading(false);
+      alert("🚨 無法連線至 Google 試算表後台，錯誤訊息：\n" + err.message);
+    });
+  };
+
+  // ---------- 與 Apps Script 溝通 ----------
+  // GET 用網址參數；POST 用 text/plain 送 JSON（不加自訂 header，避免瀏覽器跨網域預檢被擋）
+  async function api(method, payload) {
+    const data = Object.assign({ token: API_TOKEN }, payload);
+    let res;
+    if (method === 'GET') {
+      res = await fetch(API_URL + '?' + new URLSearchParams(data).toString());
+    } else {
+      res = await fetch(API_URL, { method: 'POST', body: JSON.stringify(data) });
+    }
+    if (!res.ok) throw new Error('伺服器回應 ' + res.status);
+    const text = await res.text();
+    try { return JSON.parse(text); }
+    catch (e) { throw new Error('回傳的不是 JSON，請確認 Apps Script 部署時「誰可以存取」設為「所有人」。'); }
+  }
+
+  $('#addStudentBtn').addEventListener('click', () => addStudentRow(false));
+  $('#copyStudentBtn').addEventListener('click', () => addStudentRow(true));
+
+  // ---------- 新增一列 ----------
+  function addStudentRow(copyPrev) {
+    const container = $('#studentContainer');
+    const prev = copyPrev ? container.lastElementChild : null;
+    const rowId = 'row_' + (++rowSeq);
+
+    const rowHtml = `
+      <div class="student-row new-row" id="${rowId}">
+        <div class="row-title">第 <span class="row-no"></span> 筆</div>
+        <button type="button" class="btn-close remove-btn" data-action="remove" aria-label="刪除此筆"></button>
+        <div class="row g-2">
+          <div class="col-md-2">
+            <label class="form-label small text-muted">1. 年級</label>
+            <select class="form-select select-grade" required>${buildOptions('年級', Object.keys(courseTree))}</select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted">2. 組別</label>
+            <select class="form-select select-group" required disabled><option value="">請先選年級</option></select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted">3. 分類</label>
+            <select class="form-select select-category" required disabled><option value="">請先選組別</option></select>
+          </div>
+          <div class="col-md-5">
+            <label class="form-label small text-muted">4. 課程名稱（最終記錄）</label>
+            <select class="form-select select-course" required disabled><option value="">請先選分類</option></select>
+          </div>
+        </div>
+        <div class="row g-2 mt-2">
+          <div class="col-6 col-md-2">
+            <input type="text" class="form-control field-class" placeholder="班級（如101）" required>
+          </div>
+          <div class="col-6 col-md-2">
+            <input type="number" class="form-control field-seat" placeholder="座號" min="1" required>
+          </div>
+          <div class="col-md-3">
+            <input type="text" class="form-control field-name" placeholder="學生姓名" required>
+          </div>
+          <div class="col-md-5">
+            <select class="form-select field-reward" required>${buildOptions('請選擇獎勵', rewardOptions)}</select>
+          </div>
+        </div>
+      </div>`;
+
+    container.insertAdjacentHTML('beforeend', rowHtml);
+    const row = document.getElementById(rowId);
+
+    // 只有一個年級 / 獎勵時自動選取
+    const gradeSel = $('.select-grade', row);
+    if (gradeSel.options.length === 2) { gradeSel.selectedIndex = 1; updateGroup(row); }
+    const rewardSel = $('.field-reward', row);
+    if (rewardSel.options.length === 2) rewardSel.selectedIndex = 1;
+
+    if (prev) copyFromRow(prev, row);
+
+    renumberRows();
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // 複製時游標直接跳到座號，空白列則跳到第一個未選的欄位
+    const focusEl = prev ? $('.field-seat', row) : (row.querySelector('select:not([disabled]) option[value=""]:checked')?.parentElement || $('.field-class', row));
+    setTimeout(() => focusEl.focus(), 300);
+  }
+
+  function copyFromRow(src, dst) {
+    const steps = [
+      ['.select-grade', updateGroup],
+      ['.select-group', updateCategory],
+      ['.select-category', updateCourse],
+      ['.select-course', null]
+    ];
+    for (const [sel, next] of steps) {
+      const v = $(sel, src).value;
+      if (!v) break;
+      $(sel, dst).value = v;
+      if (next) next(dst);
+    }
+    $('.field-class', dst).value = $('.field-class', src).value;
+    $('.field-reward', dst).value = $('.field-reward', src).value;
+  }
+
+  function renumberRows() {
+    const rows = $$('.student-row');
+    rows.forEach((r, i) => { $('.row-no', r).innerText = i + 1; });
+    $('#rowCount').innerText = `共 ${rows.length} 筆`;
+  }
+
+  // ---------- 連動選單（事件委派） ----------
+  $('#studentContainer').addEventListener('change', function(e) {
+    const row = e.target.closest('.student-row');
+    if (!row) return;
+    e.target.classList.remove('is-invalid');
+    if (e.target.matches('.select-grade')) updateGroup(row);
+    else if (e.target.matches('.select-group')) updateCategory(row);
+    else if (e.target.matches('.select-category')) updateCourse(row);
+  });
+
+  $('#studentContainer').addEventListener('input', e => e.target.classList.remove('is-invalid'));
+
+  $('#studentContainer').addEventListener('click', function(e) {
+    if (e.target.dataset.action !== 'remove') return;
+    const row = e.target.closest('.student-row');
+    if ($$('.student-row').length <= 1) { alert('請至少保留一筆名單！'); return; }
+    row.remove();
+    renumberRows();
+  });
+
+  function updateGroup(row) {
+    const grade = $('.select-grade', row).value;
+    resetSelect($('.select-category', row), '請先選組別');
+    resetSelect($('.select-course', row), '請先選分類');
+    fillSelect($('.select-group', row), '選擇組別', Object.keys(courseTree[grade] || {}));
+    if ($('.select-group', row).value) updateCategory(row);
+  }
+
+  function updateCategory(row) {
+    const grade = $('.select-grade', row).value;
+    const group = $('.select-group', row).value;
+    resetSelect($('.select-course', row), '請先選分類');
+    fillSelect($('.select-category', row), '選擇分類', Object.keys((courseTree[grade] || {})[group] || {}));
+    if ($('.select-category', row).value) updateCourse(row);
+  }
+
+  function updateCourse(row) {
+    const grade = $('.select-grade', row).value;
+    const group = $('.select-group', row).value;
+    const cat = $('.select-category', row).value;
+    fillSelect($('.select-course', row), '選擇課程', ((courseTree[grade] || {})[group] || {})[cat] || []);
+  }
+
+  // ---------- 送出 ----------
+  $('#mainForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+
+    // 檢查必填欄位，標紅並捲動到第一個錯誤處
+    const required = $$('#mainForm [required]');
+    required.forEach(el => el.classList.toggle('is-invalid', !el.value.trim()));
+    const firstBad = required.find(el => !el.value.trim());
+    if (firstBad) {
+      firstBad.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(() => firstBad.focus(), 300);
+      alert('還有欄位未填寫完整（已用紅框標示）。');
+      return;
+    }
+
+    const teacher = $('#teacher').value.trim();
+    const records = $$('.student-row').map(row => ({
+      course: $('.select-course', row).value,
+      className: $('.field-class', row).value.trim(),
+      seatNumber: $('.field-seat', row).value.trim(),
+      studentName: $('.field-name', row).value.trim(),
+      reward: $('.field-reward', row).value
+    }));
+
+    if (!confirm(`確定要送出 ${records.length} 筆資料嗎？`)) return;
+
+    localStorage.setItem(TEACHER_KEY, teacher);
+    const submitBtn = $('#submitBtn');
+    submitBtn.disabled = true;
+    submitBtn.innerText = '資料寫入中...';
+    showLoading(true, '資料寫入中，請勿關閉頁面...');
+
+    const done = () => {
+      showLoading(false);
+      submitBtn.disabled = false;
+      submitBtn.innerText = '確認並送出資料';
+    };
+
+    api('POST', { action: 'saveData', teacher: teacher, records: records }).then(function(response) {
+      done();
+      if (response.success) {
+        alert('✅ 成功匯入 ' + response.count + ' 筆小老師紀錄！');
+        $('#studentContainer').innerHTML = '';
+        addStudentRow(false);
+      } else {
+        alert('錯誤：' + response.error);
+      }
+    }).catch(function(err) {
+      done();
+      alert('🚨 送出失敗（資料未清除，可再試一次）：\n' + err.message);
+    });
+  });
+
+  // 有填資料時離開頁面提醒
+  window.addEventListener('beforeunload', function(e) {
+    const hasData = $$('.field-name').some(el => el.value.trim());
+    if (hasData) { e.preventDefault(); e.returnValue = ''; }
+  });
+</script>
+
+</body>
+</html>
