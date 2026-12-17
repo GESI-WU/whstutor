@@ -1,347 +1,847 @@
 <!DOCTYPE html>
-<html>
+<html lang="zh-Hant-TW">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>小老師批量輸入系統 V2.1</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <style>
-    body { padding: 20px; background-color: #f8f9fa; font-family: "Microsoft JhengHei", sans-serif; }
-    .container { max-width: 1200px; background: white; padding: 30px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
-    .student-row { background: #f8f9fa; padding: 15px 15px 15px 15px; border-radius: 6px; margin-bottom: 15px; border-left: 5px solid #0d6efd; position: relative; }
-    .student-row.new-row { animation: flash 1s ease-out; }
-    @keyframes flash { from { background: #dbe8ff; } to { background: #f8f9fa; } }
-    .row-title { font-weight: bold; color: #0d6efd; margin-bottom: 8px; }
-    .remove-btn { position: absolute; top: 12px; right: 12px; }
-    .add-bar { border: 2px dashed #ced4da; border-radius: 6px; padding: 12px; text-align: center; }
-    #loadingOverlay { position: fixed; top:0; left:0; width:100%; height:100%; background: rgba(255,255,255,0.8); z-index:9999; display:flex; justify-content:center; align-items:center; flex-direction:column; }
-    @media (max-width: 576px) { body { padding: 8px; } .container { padding: 15px; } }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#14284b">
+<title>115-2 校車繳費說明｜總務處</title>
+<style>
+  :root{
+    --navy:#14284b; --navy2:#1f3c6e; --yellow:#ffc629; --yellow2:#ffe08a;
+    --red:#d93a3a; --green:#1f9d6b; --ink:#1d2433; --muted:#5b6475; --paper:#fffdf6;
+    --card:#ffffff; --line:#e4e1d6;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#0d1a33;
+    font-family:"PingFang TC","Microsoft JhengHei","Noto Sans TC","Heiti TC",sans-serif;color:var(--ink)}
+  button{font-family:inherit;cursor:pointer}
+
+  /* ===== 舞台：固定 1600x900，依視窗縮放 ===== */
+  #viewport{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  #stage{position:absolute;width:1600px;height:900px;left:50%;top:50%;
+    transform-origin:center center;overflow:hidden;border-radius:18px;
+    box-shadow:0 30px 80px rgba(0,0,0,.45);background:var(--paper)}
+  #world{position:absolute;inset:0;transform-origin:0 0;transition:transform .55s cubic-bezier(.2,.8,.2,1)}
+  #world.dragging{transition:none}
+  #stage.zoomed{cursor:grab}
+  #stage.zoomed.dragging{cursor:grabbing}
+
+  .slide{position:absolute;inset:0;padding:70px 90px 90px;opacity:0;visibility:hidden;
+    transform:translateX(60px);transition:opacity .5s ease, transform .6s cubic-bezier(.2,.8,.2,1), visibility 0s .6s}
+  .slide.active{opacity:1;visibility:visible;transform:none;transition:opacity .5s ease, transform .6s cubic-bezier(.2,.8,.2,1)}
+  .slide.prev{transform:translateX(-60px)}
+
+  /* 進場動畫 */
+  .rv{opacity:0}
+  .slide.active .rv{animation:rise .7s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0) * .13s + .15s)}
+  @keyframes rise{from{opacity:0;transform:translateY(34px) scale(.98)}to{opacity:1;transform:none}}
+  .slide.active .pop{animation:pop .6s cubic-bezier(.3,1.6,.5,1) both;animation-delay:calc(var(--i,0) * .13s + .15s)}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+
+  /* 共用元素 */
+  .tag{display:inline-block;background:var(--navy);color:var(--yellow);font-weight:700;
+    padding:8px 20px;border-radius:999px;font-size:22px;letter-spacing:2px}
+  h2{font-size:58px;color:var(--navy);margin:18px 0 34px;letter-spacing:2px}
+  h2 em{font-style:normal;background:linear-gradient(transparent 60%,var(--yellow2) 60%)}
+  .card{background:var(--card);border:2px solid var(--line);border-radius:22px;padding:30px 34px;
+    box-shadow:0 8px 24px rgba(20,40,75,.08)}
+  .zoomable{cursor:zoom-in;transition:box-shadow .25s, outline-color .25s;outline:3px dashed transparent;outline-offset:6px}
+  .zoomable:hover{outline-color:rgba(255,198,41,.9)}
+  #stage.zoomed .zoomable{cursor:inherit}
+  .hint{position:absolute;right:90px;bottom:40px;font-size:18px;color:var(--muted)}
+  .hint b{color:var(--navy)}
+  .deco-road{position:absolute;left:0;right:0;bottom:0;height:16px;
+    background:repeating-linear-gradient(90deg,var(--navy) 0 60px,var(--yellow) 60px 100px)}
+
+  /* ===== 第 1 頁 封面 ===== */
+  .cover{background:radial-gradient(circle at 80% 20%,#2b4f8c 0,var(--navy) 55%);color:#fff}
+  .cover .school{font-size:30px;letter-spacing:6px;color:var(--yellow2)}
+  .cover h1{font-size:104px;line-height:1.15;margin:24px 0 20px;letter-spacing:4px}
+  .cover h1 span{color:var(--yellow)}
+  .cover .sub{font-size:32px;opacity:.9}
+  .deadline-box{margin-top:56px;display:inline-flex;align-items:center;gap:28px;background:var(--yellow);
+    color:var(--navy);padding:24px 40px;border-radius:24px;font-size:34px;font-weight:800}
+  .deadline-box .count{background:var(--navy);color:var(--yellow);border-radius:16px;padding:10px 22px;font-size:30px}
+  .bus{position:absolute;right:90px;bottom:120px;width:520px}
+  .slide.active .bus{animation:drive 1.6s cubic-bezier(.2,.8,.2,1) both .3s}
+  @keyframes drive{from{transform:translateX(700px)}to{transform:none}}
+  .bus .wheel{transform-box:fill-box;transform-origin:center}
+  .slide.active .bus .wheel{animation:spin 1.6s cubic-bezier(.2,.8,.2,1) .3s}
+  @keyframes spin{from{transform:rotate(-1080deg)}to{transform:rotate(0)}}
+  .cover .deco-road{bottom:96px;height:12px;opacity:.6}
+
+  /* ===== 第 2 頁 誰要繳 ===== */
+  .who{display:grid;grid-template-columns:1fr 1fr 1fr;gap:34px;margin-top:10px}
+  .who .card{padding:40px 34px;min-height:360px}
+  .step-no{width:76px;height:76px;border-radius:50%;background:var(--yellow);color:var(--navy);
+    display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:900;margin-bottom:24px}
+  .who h3{font-size:36px;color:var(--navy);margin-bottom:16px}
+  .who p{font-size:27px;line-height:1.6;color:var(--muted)}
+  .who p b{color:var(--ink)}
+  .who .hot{background:var(--navy);border-color:var(--navy)}
+  .who .hot h3{color:var(--yellow)} .who .hot p{color:#dbe3f3} .who .hot p b{color:#fff}
+
+  /* ===== 第 3 頁 三種方式 ===== */
+  .ways{display:grid;grid-template-columns:repeat(3,1fr);gap:34px}
+  .way{text-align:center;padding:44px 30px 40px}
+  .way .ico{font-size:96px;line-height:1;margin-bottom:22px}
+  .way h3{font-size:38px;color:var(--navy);margin-bottom:16px}
+  .way p{font-size:26px;line-height:1.6;color:var(--muted)}
+  .way .go{display:inline-block;margin-top:22px;font-size:22px;color:var(--navy);background:var(--yellow2);
+    padding:6px 18px;border-radius:999px;font-weight:700}
+
+  /* ===== 第 4 頁 到班收費時間表 ===== */
+  .sched{display:grid;grid-template-columns:1fr 1fr;gap:34px}
+  .sched .card{padding:26px 30px}
+  .sched h3{font-size:32px;color:var(--navy);margin-bottom:16px;display:flex;align-items:center;gap:12px}
+  .sched h3 .time{background:var(--navy);color:var(--yellow);border-radius:12px;padding:4px 16px;font-size:28px}
+  .row{display:grid;grid-template-columns:210px 1fr;align-items:center;border-top:2px dashed var(--line);
+    padding:16px 4px;font-size:28px}
+  .row .d{font-weight:800;color:var(--navy)}
+  .row .c b{background:var(--yellow2);padding:2px 10px;border-radius:8px}
+  .row small{display:block;font-size:20px;color:var(--red);margin-top:6px;line-height:1.4}
+  .intl{grid-column:1 / -1;display:flex;align-items:center;gap:30px;padding:22px 34px;
+    background:#eef4ff;border-color:#c9d8f5}
+  .intl .ico{font-size:56px}
+  .intl p{font-size:28px;line-height:1.5}
+  .intl b{color:var(--navy)}
+
+  /* ===== 第 5 頁 匯款帳號 ===== */
+  .bank{display:grid;grid-template-columns:1.25fr .75fr;gap:40px;align-items:stretch}
+  .acct{background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff;border:none;padding:44px 50px;position:relative;overflow:hidden}
+  .acct::after{content:"";position:absolute;right:-80px;top:-80px;width:300px;height:300px;border-radius:50%;
+    background:rgba(255,198,41,.15)}
+  .acct dl{display:grid;grid-template-columns:150px 1fr;row-gap:22px;font-size:32px;position:relative;z-index:1}
+  .acct dt{color:var(--yellow2)}
+  .acct dd{font-weight:700}
+  .acct .num{font-size:54px;letter-spacing:3px;color:var(--yellow);font-family:"SF Mono",Menlo,Consolas,monospace}
+  .copy{margin-top:28px;background:var(--yellow);color:var(--navy);border:none;border-radius:14px;
+    padding:14px 28px;font-size:24px;font-weight:800;position:relative;z-index:1}
+  .copy.ok{background:#7be0b1}
+  .bank-side{display:flex;flex-direction:column;gap:24px}
+  .bank-side .card{flex:1;display:flex;flex-direction:column;justify-content:center}
+  .bank-side h3{font-size:30px;color:var(--navy);margin-bottom:10px}
+  .bank-side p{font-size:25px;line-height:1.55;color:var(--muted)}
+
+  /* ===== 第 6 頁 繳費單填寫 ===== */
+  .form-wrap{display:grid;grid-template-columns:1.15fr .85fr;gap:40px;align-items:start}
+  .bill{background:#fff;border:2px solid #333;border-radius:6px;padding:18px 22px;font-size:20px;
+    font-family:"BiauKai","DFKai-SB","Kaiti TC",serif;position:relative;margin-bottom:16px}
+  .bill .t{text-align:center;font-weight:700;font-size:22px;margin-bottom:10px;font-family:inherit}
+  .bill table{width:100%;border-collapse:collapse}
+  .bill td{border:1.5px solid #333;padding:6px 8px;text-align:center}
+  .bill .blank{color:#888;letter-spacing:1px}
+  .bill .stub{position:absolute;right:14px;bottom:-14px;background:#fff;padding:0 8px;font-size:17px}
+  .bill .mark{position:absolute;left:-58px;top:50%;transform:translateY(-50%);font-size:52px;color:var(--red);font-weight:900}
+  .bill tr.need td{background:rgba(255,198,41,.28)}
+  .slide.active .bill tr.need td{animation:flash 1.6s ease-in-out 1.2s 2}
+  @keyframes flash{50%{background:rgba(217,58,58,.25)}}
+  .fill-steps .card{margin-bottom:22px;padding:26px 30px}
+  .fill-steps h3{font-size:30px;color:var(--navy);margin-bottom:8px}
+  .fill-steps p{font-size:25px;line-height:1.55;color:var(--muted)}
+  .fill-steps p b{color:var(--red)}
+  .three{display:flex;gap:12px;margin-top:12px;flex-wrap:wrap}
+  .three span{background:var(--yellow2);color:var(--navy);font-weight:700;border-radius:10px;padding:6px 14px;font-size:22px}
+  .junior{background:#fff3f3;border-color:#f3c6c6}
+
+  /* ===== 第 7 頁 時程 ===== */
+  .timeline{position:relative;margin-top:60px;height:420px}
+  .timeline .track{position:absolute;left:30px;right:30px;top:120px;height:12px;border-radius:6px;background:var(--line);overflow:hidden}
+  .timeline .track i{position:absolute;inset:0;background:linear-gradient(90deg,var(--navy),var(--yellow));transform-origin:left;transform:scaleX(0)}
+  .slide.active .timeline .track i{animation:grow 1.8s cubic-bezier(.2,.8,.2,1) .4s forwards}
+  @keyframes grow{to{transform:scaleX(1)}}
+  .node{position:absolute;top:0;width:300px;text-align:center;transform:translateX(-50%)}
+  .node .date{font-size:28px;font-weight:900;color:var(--navy);height:70px;display:flex;align-items:flex-end;justify-content:center;line-height:1.2}
+  .node .dot{width:58px;height:58px;border-radius:50%;background:#fff;border:8px solid var(--navy);margin:22px auto 26px}
+  .node.end .dot{background:var(--red);border-color:var(--red);box-shadow:0 0 0 10px rgba(217,58,58,.18)}
+  .node.now .dot{background:var(--yellow)}
+  .node .what{font-size:25px;line-height:1.5;color:var(--muted)}
+  .node .what b{color:var(--ink)}
+  .node.end .date{color:var(--red)}
+
+  /* ===== 第 8 頁 逾期 ===== */
+  .warn{display:grid;grid-template-columns:.9fr 1.1fr;gap:44px;align-items:center}
+  .warn-big{background:var(--red);color:#fff;border:none;text-align:center;padding:56px 40px}
+  .warn-big .ico{font-size:110px}
+  .warn-big h3{font-size:46px;margin:14px 0}
+  .warn-big p{font-size:30px;line-height:1.5;opacity:.95}
+  .check{list-style:none}
+  .check li{font-size:30px;line-height:1.45;padding:20px 0 20px 70px;position:relative;border-bottom:2px dashed var(--line)}
+  .check li::before{content:"✓";position:absolute;left:0;top:16px;width:48px;height:48px;border-radius:12px;
+    background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900}
+  .check li b{color:var(--navy)}
+  .contact{margin-top:26px;font-size:24px;color:var(--muted)}
+
+  /* ===== 控制列 ===== */
+  #bar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;
+    background:rgba(13,26,51,.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    padding:8px 12px;border-radius:999px;color:#fff;z-index:20;box-shadow:0 8px 30px rgba(0,0,0,.35);
+    transition:opacity .4s}
+  #bar.idle{opacity:.15}
+  #bar:hover{opacity:1}
+  #bar button{background:transparent;border:none;color:#fff;font-size:20px;width:44px;height:44px;border-radius:50%}
+  #bar button:hover{background:rgba(255,255,255,.15)}
+  #bar .sep{width:1px;height:26px;background:rgba(255,255,255,.25);margin:0 4px}
+  #bar .zv{min-width:62px;text-align:center;font-size:16px;font-variant-numeric:tabular-nums}
+  #dots{display:flex;gap:8px;padding:0 6px}
+  #dots button{width:14px;height:14px;padding:0;border-radius:50%;background:rgba(255,255,255,.35)}
+  #dots button.on{background:var(--yellow);width:34px;border-radius:7px}
+  #progress{position:fixed;top:0;left:0;height:5px;background:var(--yellow);z-index:21;transition:width .5s}
+  #pageno{position:fixed;top:16px;right:22px;color:rgba(255,255,255,.7);font-size:16px;z-index:21}
+  #toast{position:fixed;top:26px;left:50%;transform:translate(-50%,-20px);background:var(--yellow);color:var(--navy);
+    font-weight:800;padding:10px 22px;border-radius:999px;opacity:0;transition:.35s;z-index:30;pointer-events:none}
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+  #help{position:fixed;inset:0;background:rgba(5,12,26,.75);display:none;align-items:center;justify-content:center;z-index:40}
+  #help.show{display:flex}
+  #help .box{background:#fff;border-radius:20px;padding:34px 44px;max-width:560px;font-size:18px;line-height:2}
+  #help h3{color:var(--navy);margin-bottom:8px;font-size:24px}
+  #help kbd{background:#eef1f7;border:1px solid #cdd3e0;border-radius:6px;padding:1px 8px;font-family:inherit}
+
+  /* ================================================================
+     手機／直式平板版（body.m）：單欄、可上下捲動、左右滑換頁
+     ================================================================ */
+  .only-m{display:none}
+  body.m .only-m{display:revert}
+  body.m .only-d{display:none!important}
+  body.m{--fs:1;--bar:calc(62px + env(safe-area-inset-bottom))}
+  body.m #stage{position:fixed;left:0;top:0;width:100%;height:calc(100% - var(--bar));
+    transform:none!important;border-radius:0;box-shadow:none;touch-action:pan-y pinch-zoom}
+  body.m #world{transform:none!important;transition:none}
+  body.m .slide{padding:58px 18px 36px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+    transform:translateX(30px)}
+  body.m .slide.active{transform:none}
+  body.m .slide.prev{transform:translateX(-30px)}
+  body.m .zoomable{cursor:auto;outline:none}
+  body.m .rv{--d:0}
+  body.m .slide.active .rv, body.m .slide.active .pop{animation-delay:calc(var(--i,0) * .08s + .1s)}
+  body.m .tag{font-size:calc(13px*var(--fs));padding:5px 12px;letter-spacing:1px}
+  body.m h2{font-size:calc(25px*var(--fs));margin:10px 0 16px;letter-spacing:1px;line-height:1.35}
+  body.m .card{border-radius:16px;padding:18px;border-width:1.5px}
+  body.m .hint{position:static;margin-top:18px;font-size:calc(13px*var(--fs));text-align:center}
+  body.m .deco-road{height:8px;background:repeating-linear-gradient(90deg,var(--navy) 0 30px,var(--yellow) 30px 50px)}
+
+  /* 封面 */
+  body.m .cover{display:flex;flex-direction:column;justify-content:center;padding-top:60px;padding-bottom:60px}
+  body.m .cover .school{font-size:calc(14px*var(--fs));letter-spacing:3px}
+  body.m .cover h1{font-size:calc(44px*var(--fs));margin:14px 0 12px;letter-spacing:2px}
+  body.m .cover .sub{font-size:calc(16px*var(--fs));line-height:1.5}
+  body.m .deadline-box{margin-top:26px;flex-direction:column;align-items:flex-start;gap:10px;
+    padding:16px 18px;border-radius:16px;font-size:calc(17px*var(--fs))}
+  body.m .deadline-box .count{font-size:calc(16px*var(--fs));padding:6px 14px;border-radius:10px}
+  body.m .bus{position:static;width:78%;max-width:360px;margin:34px auto 0;display:block}
+  body.m .cover .deco-road{position:static;margin-top:-4px;height:6px}
+
+  /* 誰要繳 */
+  body.m .who{grid-template-columns:1fr;gap:12px}
+  body.m .who .card{min-height:0;padding:18px;display:grid;grid-template-columns:44px 1fr;column-gap:14px;align-items:start}
+  body.m .step-no{width:44px;height:44px;font-size:22px;margin:0;grid-row:span 2}
+  body.m .who h3{font-size:calc(19px*var(--fs));margin:8px 0 6px}
+  body.m .who p{font-size:calc(15px*var(--fs))}
+
+  /* 三種方式 */
+  body.m .ways{grid-template-columns:1fr;gap:12px}
+  body.m .way{padding:16px 18px;text-align:left;display:grid;grid-template-columns:52px 1fr;column-gap:14px;align-items:center}
+  body.m .way .ico{font-size:40px;margin:0;grid-row:span 3}
+  body.m .way h3{font-size:calc(19px*var(--fs));margin-bottom:4px}
+  body.m .way p{font-size:calc(15px*var(--fs));line-height:1.5}
+  body.m .way p br{display:none}
+  body.m .way p b{display:block}
+  body.m .way .go{font-size:calc(13px*var(--fs));margin-top:8px;justify-self:start;padding:4px 12px}
+
+  /* 到班收費 */
+  body.m .sched{grid-template-columns:1fr;gap:12px}
+  body.m .sched .card{padding:16px 18px}
+  body.m .sched h3{font-size:calc(18px*var(--fs));margin-bottom:8px;gap:8px;flex-wrap:wrap}
+  body.m .sched h3 .time{font-size:calc(15px*var(--fs));padding:3px 10px;border-radius:8px}
+  body.m .row{grid-template-columns:7.2em 1fr;padding:10px 2px;font-size:calc(16px*var(--fs));border-top-width:1.5px}
+  body.m .row small{font-size:calc(13px*var(--fs))}
+  body.m .intl{padding:14px 18px;gap:14px}
+  body.m .intl .ico{font-size:34px}
+  body.m .intl p{font-size:calc(15px*var(--fs))}
+
+  /* 匯款帳號 */
+  body.m .bank{grid-template-columns:1fr;gap:12px}
+  body.m .acct{padding:22px 20px}
+  body.m .acct::after{width:160px;height:160px;right:-50px;top:-50px}
+  body.m .acct dl{grid-template-columns:5.2em 1fr;row-gap:12px;font-size:calc(15px*var(--fs));align-items:baseline}
+  body.m .acct .num{font-size:calc(22px*var(--fs));letter-spacing:1px;word-break:break-all}
+  body.m .copy{margin-top:18px;width:100%;font-size:calc(17px*var(--fs));padding:14px;border-radius:12px}
+  body.m .bank-side{gap:12px}
+  body.m .bank-side h3{font-size:calc(17px*var(--fs));margin-bottom:6px}
+  body.m .bank-side p{font-size:calc(15px*var(--fs))}
+
+  /* 繳費單 */
+  body.m .form-wrap{grid-template-columns:1fr;gap:6px}
+  body.m .form-wrap > .zoomable{padding-left:30px!important}
+  body.m .bill{font-size:calc(11.5px*var(--fs));padding:10px 10px 14px;margin-bottom:14px}
+  body.m .bill .t{font-size:calc(13px*var(--fs));margin-bottom:6px}
+  body.m .bill td{padding:4px 2px;border-width:1px}
+  body.m .bill .stub{font-size:calc(11px*var(--fs));bottom:-9px;right:8px}
+  body.m .bill .mark{left:-30px;font-size:28px}
+  body.m .fill-steps .card{margin-bottom:12px;padding:16px 18px}
+  body.m .fill-steps h3{font-size:calc(18px*var(--fs));margin-bottom:6px}
+  body.m .fill-steps p{font-size:calc(15px*var(--fs))}
+  body.m .three span{font-size:calc(13px*var(--fs));padding:4px 10px}
+
+  /* 時程：改直式 */
+  body.m .timeline{height:auto;margin-top:6px;padding:4px 0}
+  body.m .timeline .track{left:20px;right:auto;top:10px;bottom:10px;width:6px;height:auto}
+  body.m .timeline .track i{background:linear-gradient(180deg,var(--navy),var(--yellow));transform-origin:top;transform:scaleY(0)}
+  body.m .slide.active .timeline .track i{animation-name:growY}
+  @keyframes growY{to{transform:scaleY(1)}}
+  body.m .node{position:relative;left:auto!important;transform:none;width:auto;text-align:left;
+    padding:6px 0 22px 58px;min-height:64px}
+  body.m .node .date{height:auto;display:block;font-size:calc(17px*var(--fs))}
+  body.m .node .date br{display:none}
+  body.m .node .dot{position:absolute;left:5px;top:4px;width:36px;height:36px;border-width:6px;margin:0}
+  body.m .node.end .dot{box-shadow:0 0 0 6px rgba(217,58,58,.18)}
+  body.m .node .what{font-size:calc(15px*var(--fs));margin-top:4px}
+
+  /* 逾期 */
+  body.m .warn{grid-template-columns:1fr;gap:16px}
+  body.m .warn-big{padding:22px 18px}
+  body.m .warn-big .ico{font-size:52px}
+  body.m .warn-big h3{font-size:calc(22px*var(--fs));margin:6px 0}
+  body.m .warn-big p{font-size:calc(16px*var(--fs))}
+  body.m .warn-big p br{display:none}
+  body.m .check li{font-size:calc(16px*var(--fs));padding:12px 0 12px 42px;border-bottom-width:1.5px}
+  body.m .check li::before{width:28px;height:28px;top:11px;border-radius:8px;font-size:15px}
+  body.m .contact{font-size:calc(14px*var(--fs));margin-top:14px}
+  body.m .slide:last-child .deco-road{position:static;margin:24px -18px -36px}
+
+  /* 控制列 */
+  body.m #bar{left:0;right:0;bottom:0;transform:none;border-radius:0;justify-content:space-between;
+    padding:8px 10px calc(8px + env(safe-area-inset-bottom));gap:2px;background:rgba(13,26,51,.96);opacity:1!important}
+  body.m #bar button{width:42px;height:42px;font-size:18px}
+  body.m #bar .fsz{font-weight:800;font-size:16px}
+  body.m #bar .sep{margin:0 2px}
+  body.m #dots{gap:5px;padding:0 2px}
+  body.m #dots button{width:8px;height:8px}
+  body.m #dots button.on{width:20px;border-radius:4px}
+  body.m #pageno{top:12px;right:12px;font-size:12px;color:#fff;background:rgba(13,26,51,.72);padding:4px 10px;border-radius:999px}
+  body.m #progress{height:4px}
+  body.m #help .box{max-width:90vw;padding:22px 22px;font-size:15px;line-height:1.9}
+  body.m #help h3{font-size:19px}
+
+  @media print{
+    html,body{overflow:visible;background:#fff}
+    #bar,#progress,#pageno,#toast,#help{display:none!important}
+    #viewport{position:static;display:block}
+    #stage{position:relative;left:0;top:0;transform:none!important;box-shadow:none;border-radius:0;overflow:visible;height:auto}
+    #world{position:static;transform:none!important}
+    .slide{position:relative;opacity:1!important;visibility:visible!important;transform:none!important;width:1600px;height:900px;page-break-after:always}
+    .rv,.pop{opacity:1!important;animation:none!important}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{animation-duration:.01s!important;transition-duration:.01s!important}
+  }
+</style>
 </head>
 <body>
+<div id="progress"></div>
+<div id="pageno"></div>
+<div id="toast"></div>
 
-<div id="loadingOverlay">
-  <div class="spinner-border text-primary mb-2" role="status"></div>
-  <h5 class="text-secondary" id="loadingText">正在從 Google 試算表同步課程選單，請稍候...</h5>
-</div>
+<div id="viewport">
+  <div id="stage">
+    <div id="world">
 
-<div class="container">
-  <h2 class="mb-4 text-center text-primary">小老師與獎勵資料批量輸入系統</h2>
+      <!-- 1 封面 -->
+      <section class="slide cover" data-title="封面">
+        <div class="school rv" style="--i:0">華盛頓高級中學 ・ 總務處</div>
+        <h1 class="rv" style="--i:1">115-2<br><span>校車繳費</span>說明</h1>
+        <div class="sub rv" style="--i:2">收到紙本繳費單即可繳費 ・ 現金或轉帳皆可</div>
+        <div class="deadline-box pop zoomable" style="--i:3">
+          <span>⏰ 截止：115/12/23（三）放學前</span>
+          <span class="count" id="countdown">—</span>
+        </div>
+        <svg class="bus" viewBox="0 0 520 260" aria-hidden="true">
+          <rect x="10" y="30" width="480" height="170" rx="28" fill="#ffc629" stroke="#14284b" stroke-width="6"/>
+          <rect x="40" y="58" width="80" height="62" rx="10" fill="#cfe3ff" stroke="#14284b" stroke-width="5"/>
+          <rect x="140" y="58" width="80" height="62" rx="10" fill="#cfe3ff" stroke="#14284b" stroke-width="5"/>
+          <rect x="240" y="58" width="80" height="62" rx="10" fill="#cfe3ff" stroke="#14284b" stroke-width="5"/>
+          <rect x="340" y="58" width="60" height="120" rx="8" fill="#cfe3ff" stroke="#14284b" stroke-width="5"/>
+          <rect x="420" y="58" width="56" height="62" rx="10" fill="#cfe3ff" stroke="#14284b" stroke-width="5"/>
+          <rect x="10" y="140" width="330" height="18" fill="#14284b"/>
+          <text x="175" y="155" text-anchor="middle" font-size="16" font-weight="900" letter-spacing="3" fill="#ffc629">SCHOOL BUS</text>
+          <rect x="478" y="150" width="20" height="26" rx="4" fill="#fff6c9" stroke="#14284b" stroke-width="4"/>
+          <g class="wheel"><circle cx="110" cy="205" r="38" fill="#14284b"/><circle cx="110" cy="205" r="16" fill="#e4e1d6"/><rect x="106" y="171" width="8" height="68" fill="#e4e1d6" opacity=".5"/></g>
+          <g class="wheel"><circle cx="390" cy="205" r="38" fill="#14284b"/><circle cx="390" cy="205" r="16" fill="#e4e1d6"/><rect x="386" y="171" width="8" height="68" fill="#e4e1d6" opacity=".5"/></g>
+        </svg>
+        <div class="deco-road"></div>
+      </section>
 
-  <form id="mainForm" novalidate>
-    <div class="card mb-4">
-      <div class="card-header bg-primary text-white">基本資料</div>
-      <div class="card-body">
-        <div class="row">
-          <div class="col-md-4 mb-2">
-            <label for="teacher" class="form-label fw-bold">任課老師姓名：</label>
-            <input type="text" class="form-control" id="teacher" required placeholder="請輸入老師姓名">
-            <div class="form-text">下次開啟會自動帶入</div>
+      <!-- 2 誰要繳 -->
+      <section class="slide" data-title="誰要繳費">
+        <span class="tag rv" style="--i:0">STEP 1</span>
+        <h2 class="rv" style="--i:1">誰要繳費？<em>何時開始？</em></h2>
+        <div class="who">
+          <div class="card rv zoomable" style="--i:2">
+            <div class="step-no">1</div>
+            <h3>APP 填報完成</h3>
+            <p>於 <b>115/12/12（六）～ 12/15（二）</b> 在<b>校車 APP</b> 填報完成的同學。</p>
+          </div>
+          <div class="card rv zoomable" style="--i:3">
+            <div class="step-no">2</div>
+            <h3>發放紙本繳費單</h3>
+            <p>已由各班發下<b>紙本繳費單</b>給有填報的同學，<b>收到即可開始繳費</b>。</p>
+          </div>
+          <div class="card hot rv zoomable" style="--i:4">
+            <div class="step-no">3</div>
+            <h3>完成繳費</h3>
+            <p>最晚於 <b>115/12/23（三）放學前</b>完成<b>現金繳費</b>或<b>轉帳對帳</b>。</p>
           </div>
         </div>
-      </div>
-    </div>
+        <div class="hint only-d">💡 點<b>空白處</b>換下一頁・點<b>卡片</b>可放大</div>
+        <div class="hint only-m">👉 <b>左右滑動</b>換頁・下方 <b>A＋</b> 可放大文字</div>
+      </section>
 
-    <div class="card mb-4">
-      <div class="card-header bg-secondary text-white d-flex justify-content-between align-items-center">
-        <span>學生與課程獎勵名單</span>
-        <span class="badge bg-light text-dark" id="rowCount">共 0 筆</span>
-      </div>
-      <div class="card-body">
-        <div id="studentContainer"></div>
-
-        <!-- 新增按鈕放在名單最下方 -->
-        <div class="add-bar">
-          <button type="button" class="btn btn-outline-primary me-2 mb-1" id="addStudentBtn">+ 新增一筆空白資料</button>
-          <button type="button" class="btn btn-outline-secondary mb-1" id="copyStudentBtn">+ 複製上一筆（沿用課程、班級、獎勵）</button>
+      <!-- 3 三種方式 -->
+      <section class="slide" data-title="繳費方式">
+        <span class="tag rv" style="--i:0">STEP 2</span>
+        <h2 class="rv" style="--i:1">繳費方式　<em>任選一種</em></h2>
+        <div class="ways">
+          <div class="card way rv zoomable" style="--i:2">
+            <div class="ico">🏫</div>
+            <h3>到總務處繳現金</h3>
+            <p>持繳費單<br>自行至總務處繳款</p>
+            <span class="go">隨時皆可</span>
+          </div>
+          <div class="card way rv zoomable" style="--i:3">
+            <div class="ico">🧑‍🏫</div>
+            <h3>總務處到班收費</h3>
+            <p>依指定時間<br>總務處派人到班收費</p>
+            <span class="go">時間表 → 下一頁</span>
+          </div>
+          <div class="card way rv zoomable" style="--i:4">
+            <div class="ico">🏦</div>
+            <h3>匯款／ATM 轉帳</h3>
+            <p>銀行臨櫃匯款或網路 ATM 轉帳<br><b style="color:var(--red)">轉帳後須交回繳費單對帳</b></p>
+            <span class="go">帳號 → 第 5 頁</span>
+          </div>
         </div>
-      </div>
-    </div>
+      </section>
 
-    <div class="text-center">
-      <button type="submit" class="btn btn-success btn-lg" id="submitBtn">確認並送出資料</button>
+      <!-- 4 到班收費時間 -->
+      <section class="slide" data-title="到班收費時間">
+        <span class="tag rv" style="--i:0">到班收費</span>
+        <h2 class="rv" style="--i:1">總務處<em>到班收費</em>時間表</h2>
+        <div class="sched">
+          <div class="card rv zoomable" style="--i:2">
+            <h3>🌅 早上 <span class="time">07:50～08:10</span></h3>
+            <div class="row"><span class="d">12/21（一）</span><span class="c"><b>國三</b> 各班</span></div>
+            <div class="row"><span class="d">12/22（二）</span><span class="c"><b>國二</b> 各班</span></div>
+            <div class="row"><span class="d">12/23（三）</span><span class="c"><b>國一</b> 各班
+              <small>※ 請在繳費單上註記轉帳資訊，到班統一收回繳費單</small></span></div>
+          </div>
+          <div class="card rv zoomable" style="--i:3">
+            <h3>☀️ 中午 <span class="time">12:40～13:00</span></h3>
+            <div class="row"><span class="d">12/21（一）</span><span class="c"><b>高一</b> 各班</span></div>
+            <div class="row"><span class="d">12/22（二）</span><span class="c"><b>高二</b> 各班</span></div>
+            <div class="row"><span class="d">12/23（三）</span><span class="c"><b>高三</b> 各班</span></div>
+          </div>
+          <div class="card intl rv zoomable" style="--i:4">
+            <div class="ico">🌏</div>
+            <p><b>國際部各班</b>：12/21（一）～ 12/23（三），請<b>利用下課時間至總務處</b>繳費或對帳。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5 匯款帳號 -->
+      <section class="slide" data-title="匯款帳號">
+        <span class="tag rv" style="--i:0">轉帳資訊</span>
+        <h2 class="rv" style="--i:1">銀行匯款／<em>ATM 轉帳帳號</em></h2>
+        <div class="bank">
+          <div class="card acct rv zoomable" style="--i:2">
+            <dl>
+              <dt>銀行代號</dt><dd class="num">009</dd>
+              <dt>解款行</dt><dd>彰化銀行 潭子分行</dd>
+              <dt>帳　號</dt><dd class="num" id="acctNo">9603-01-39702-601</dd>
+              <dt>戶　名</dt><dd>財團法人臺中市華盛頓高級中學</dd>
+            </dl>
+            <button class="copy" id="copyBtn" type="button">📋 複製帳號</button>
+          </div>
+          <div class="bank-side">
+            <div class="card rv zoomable" style="--i:3">
+              <h3>📝 轉帳後一定要做</h3>
+              <p>在繳費單上填寫<b>轉帳日期、時間、轉出帳號後五碼</b>，交回總務處對帳。</p>
+            </div>
+            <div class="card rv zoomable" style="--i:4">
+              <h3>💰 金額請依繳費單</h3>
+              <p>每位同學路線不同，請依<b>個人繳費單上的總價</b>轉帳。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6 繳費單填寫 -->
+      <section class="slide" data-title="繳費單填寫">
+        <span class="tag rv" style="--i:0">轉帳對帳</span>
+        <h2 class="rv" style="--i:1">轉帳者：繳費單<em>三聯都要填</em></h2>
+        <div class="form-wrap">
+          <div class="rv zoomable" style="--i:2;padding-left:60px">
+            <div class="bill">
+              <div class="mark">✓</div>
+              <div class="t">校車繳費單（樣張）</div>
+              <table>
+                <tr><td>學號</td><td>班級</td><td>姓名</td><td>車號／站號</td></tr>
+                <tr><td class="blank">○○○○○○</td><td class="blank">○○○</td><td class="blank">○○○</td><td class="blank">○○／○</td></tr>
+                <tr class="need"><td>轉帳日期</td><td colspan="2">轉帳時間</td><td>轉出帳號後五碼</td></tr>
+                <tr class="need"><td>___年___月___日</td><td colspan="2">___時___分</td><td>_ _ _ _ _</td></tr>
+              </table>
+              <div class="stub">〈交通組收執聯〉</div>
+            </div>
+            <div class="bill">
+              <div class="mark">✓</div>
+              <table>
+                <tr class="need"><td>轉帳日期</td><td>轉帳時間</td><td>轉出帳號後五碼</td></tr>
+                <tr class="need"><td>___年___月___日</td><td>___時___分</td><td>_ _ _ _ _</td></tr>
+              </table>
+              <div class="stub">〈總務處收執聯〉</div>
+            </div>
+            <div class="bill">
+              <div class="mark">✓</div>
+              <table>
+                <tr class="need"><td>轉帳日期</td><td>轉帳時間</td><td>轉出帳號後五碼</td></tr>
+                <tr class="need"><td>___年___月___日</td><td>___時___分</td><td>_ _ _ _ _</td></tr>
+              </table>
+              <div class="stub">〈學生收執聯〉</div>
+            </div>
+          </div>
+          <div class="fill-steps">
+            <div class="card rv zoomable" style="--i:3">
+              <h3>① 填寫三個欄位</h3>
+              <p>轉帳<b>日期</b>、轉帳<b>時間</b>、轉出帳號<b>後五碼</b></p>
+              <div class="three"><span>交通組收執聯</span><span>總務處收執聯</span><span>學生收執聯</span></div>
+            </div>
+            <div class="card rv zoomable" style="--i:4">
+              <h3>② 交回總務處對帳</h3>
+              <p>將繳費單交回總務處（或依到班收費時間交給收費人員）。</p>
+            </div>
+            <div class="card junior rv zoomable" style="--i:5">
+              <h3>⭐ 國一同學注意</h3>
+              <p>請先在繳費單上註記轉帳資訊，<b>12/23（三）早上</b>總務處到班統一收回。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7 時程 -->
+      <section class="slide" data-title="重要時程">
+        <span class="tag rv" style="--i:0">時程總覽</span>
+        <h2 class="rv" style="--i:1">重要<em>時程</em>一覽</h2>
+        <div class="timeline">
+          <div class="track"><i></i></div>
+          <div class="node rv zoomable" style="--i:2;left:14%">
+            <div class="date">12/12（六）<br>～12/15（二）</div><div class="dot"></div>
+            <div class="what"><b>校車 APP 填報</b></div>
+          </div>
+          <div class="node now rv zoomable" style="--i:3;left:38%">
+            <div class="date">即日起</div><div class="dot"></div>
+            <div class="what">發下紙本繳費單<br><b>收到即可繳費</b></div>
+          </div>
+          <div class="node rv zoomable" style="--i:4;left:62%">
+            <div class="date">12/21（一）<br>～12/23（三）</div><div class="dot"></div>
+            <div class="what">總務處<b>到班收費</b><br>國際部至總務處</div>
+          </div>
+          <div class="node end rv zoomable" style="--i:5;left:84%">
+            <div class="date">12/23（三）<br>放學前</div><div class="dot"></div>
+            <div class="what"><b style="color:var(--red)">繳費截止</b><br>現金繳費或轉帳對帳</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8 逾期 -->
+      <section class="slide" data-title="逾期規定">
+        <span class="tag rv" style="--i:0">特別提醒</span>
+        <h2 class="rv" style="--i:1">逾期未繳，<em>視同放棄</em></h2>
+        <div class="warn">
+          <div class="card warn-big pop zoomable" style="--i:2">
+            <div class="ico">⚠️</div>
+            <h3>逾期未繳 = 放棄搭乘</h3>
+            <p>由候補的同學<br>遞補該車次座位</p>
+          </div>
+          <div>
+            <ul class="check">
+              <li class="rv" style="--i:3">確認已收到<b>紙本繳費單</b></li>
+              <li class="rv" style="--i:4">選擇<b>現金</b>（總務處／到班）或<b>轉帳</b></li>
+              <li class="rv" style="--i:5">轉帳者：三聯填寫<b>日期、時間、後五碼</b>並交回對帳</li>
+              <li class="rv" style="--i:6"><b>12/23（三）放學前</b>全部完成</li>
+            </ul>
+            <p class="contact rv" style="--i:7">如有疑問，請洽 <b>總務處</b>。</p>
+          </div>
+        </div>
+        <div class="deco-road"></div>
+      </section>
+
     </div>
-  </form>
+  </div>
+</div>
+
+<nav id="bar" aria-label="投影片控制">
+  <button id="prevBtn" title="上一頁（←）" aria-label="上一頁">◀</button>
+  <div id="dots"></div>
+  <button id="nextBtn" title="下一頁（→／空白鍵）" aria-label="下一頁">▶</button>
+  <span class="sep"></span>
+  <button id="zoomOut" class="only-d" title="縮小（−）" aria-label="縮小">－</button>
+  <span class="zv only-d" id="zoomVal">100%</span>
+  <button id="zoomIn" class="only-d" title="放大（+）" aria-label="放大">＋</button>
+  <button id="zoomReset" class="only-d" title="還原（0）" aria-label="還原大小">⟲</button>
+  <button id="fsDown" class="fsz only-m" aria-label="文字縮小">A－</button>
+  <button id="fsUp" class="fsz only-m" aria-label="文字放大">A＋</button>
+  <span class="sep only-d"></span>
+  <button id="fsBtn" class="only-d" title="全螢幕（F）" aria-label="全螢幕">⛶</button>
+  <button id="helpBtn" title="操作說明（?）" aria-label="操作說明">?</button>
+</nav>
+
+<div id="help" role="dialog" aria-modal="true">
+  <div class="box">
+    <h3>操作說明</h3>
+    <div class="only-m">👉 <b>左右滑動</b>：換頁　👆 <b>上下滑動</b>：看完整內容</div>
+    <div class="only-m">🔤 下方 <b>A－ / A＋</b>：調整文字大小</div>
+    <div class="only-m">🤏 <b>兩指縮放</b>：放大畫面細節</div>
+    <div class="only-m">📋 第 5 頁可一鍵<b>複製匯款帳號</b></div>
+    <div class="only-m" style="margin-top:10px;color:#888">點任意處關閉</div>
+    <div class="only-d"><kbd>→</kbd> <kbd>空白</kbd> <kbd>PageDown</kbd>：下一頁　<kbd>←</kbd>：上一頁</div>
+    <div class="only-d">
+      <div><kbd>Home</kbd> / <kbd>End</kbd>：第一頁 / 最後一頁</div>
+      <div><kbd>+</kbd> / <kbd>−</kbd>：放大 / 縮小　<kbd>0</kbd> 或 <kbd>Esc</kbd>：還原</div>
+      <div>🖱 <b>點空白處</b>：下一頁　<b>按右鍵</b>：上一頁</div>
+      <div>🖱 <b>點一下卡片</b>：聚焦放大該區塊，再點一次還原</div>
+      <div>🖱 <kbd>Ctrl</kbd>＋滾輪：以游標為中心縮放；放大後可<b>拖曳</b>移動</div>
+      <div>📱 手機直拿會自動切換成手機版</div>
+      <div><kbd>F</kbd>：全螢幕</div>
+      <div style="margin-top:10px;color:#888">點任意處關閉</div>
+    </div>
+  </div>
 </div>
 
 <script>
-  // ================== 設定區（上線前請修改） ==================
-  // Apps Script 部署後的網址，結尾必須是 /exec
-  const API_URL = 'https://script.google.com/macros/s/AKfycbwt2uxUUX_QmwuxfFuOxHNHrPupeBD2GEHEyh_mXK-wrMXJB_QmwIR5FKaRNNTuxyJy/exec';
-  // 必須和 code.gs 裡的 API_TOKEN 一樣
-  const API_TOKEN = 'whs0921878tutor';
-  // ===========================================================
+(() => {
+  const W = 1600, H = 900;
+  const stage = document.getElementById('stage');
+  const world = document.getElementById('world');
+  const slides = [...document.querySelectorAll('.slide')];
+  const dotsBox = document.getElementById('dots');
+  const zoomVal = document.getElementById('zoomVal');
+  let cur = 0, fit = 1;
+  let z = 1, tx = 0, ty = 0, focused = null;
 
-  let courseTree = {};
-  let rewardOptions = [];
-  let rowSeq = 0;
-  const TEACHER_KEY = 'tutorBatch_teacher';
-
-  const $ = (sel, root = document) => root.querySelector(sel);
-  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
-
-  // 轉義特殊字元，避免選項內容含引號或 < > 時破版
-  function esc(s) {
-    return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  /* ---------- 手機模式：直式且寬度 ≤ 900 ---------- */
+  let mobile = false;
+  let fs = 1;
+  try { fs = parseFloat(localStorage.getItem('busFs')) || 1; } catch {}
+  function setFs(v){
+    fs = Math.round(Math.max(0.85, Math.min(1.6, v)) * 100) / 100;
+    document.body.style.setProperty('--fs', fs);
+    try { localStorage.setItem('busFs', fs); } catch {}
+    showToast(`文字大小 ${Math.round(fs*100)}%`);
   }
 
-  function buildOptions(placeholder, items) {
-    return `<option value="" disabled selected>${esc(placeholder)}</option>` +
-      items.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
-  }
-
-  // 填入下拉選單；只有一個選項時自動選取
-  function fillSelect(select, placeholder, items) {
-    select.innerHTML = buildOptions(placeholder, items);
-    select.disabled = items.length === 0;
-    if (items.length === 1) select.value = items[0];
-  }
-
-  function resetSelect(select, text) {
-    select.innerHTML = `<option value="">${esc(text)}</option>`;
-    select.disabled = true;
-  }
-
-  function showLoading(show, text) {
-    if (text) $('#loadingText').innerText = text;
-    $('#loadingOverlay').style.display = show ? 'flex' : 'none';
-  }
-
-  // ---------- 初始化 ----------
-  window.onload = function() {
-    const saved = localStorage.getItem(TEACHER_KEY);
-    if (saved) $('#teacher').value = saved;
-
-    if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(API_URL)) {
-      showLoading(false);
-      alert("🚨 尚未設定 API_URL：請在 index.html 最上方貼上 Apps Script 部署網址（結尾是 /exec）。");
-      return;
+  /* ---------- 依視窗縮放舞台 ---------- */
+  function resize(){
+    const m = innerWidth <= 900 && innerHeight > innerWidth;
+    if (m !== mobile){
+      mobile = m;
+      document.body.classList.toggle('m', m);
+      resetZoom();
     }
+    if (mobile){ fit = 1; stage.style.transform = ''; return; }
+    fit = Math.min(innerWidth / W, (innerHeight - 70) / H) * 0.97;
+    stage.style.transform = `translate(-50%, calc(-50% - 26px)) scale(${fit})`;
+  }
 
-    api('GET', { action: 'getSetupData' }).then(function(data) {
-      showLoading(false);
-      if (data.error) { alert("🚨 系統提示：\n" + data.error); return; }
+  /* ---------- 縮放／平移 ---------- */
+  function clampPan(){
+    if (z <= 1){ tx = (W - W*z)/2; ty = (H - H*z)/2; return; }
+    tx = Math.min(0, Math.max(W - W*z, tx));
+    ty = Math.min(0, Math.max(H - H*z, ty));
+  }
+  function apply(){
+    clampPan();
+    world.style.transform = `translate(${tx}px, ${ty}px) scale(${z})`;
+    stage.classList.toggle('zoomed', z > 1.01);
+    zoomVal.textContent = Math.round(z*100) + '%';
+  }
+  function zoomAt(nz, cx = W/2, cy = H/2){
+    nz = Math.max(0.6, Math.min(4, nz));
+    const wx = (cx - tx)/z, wy = (cy - ty)/z;   // 世界座標
+    z = nz; tx = cx - wx*z; ty = cy - wy*z;
+    focused = null; apply();
+  }
+  function resetZoom(){ z = 1; tx = 0; ty = 0; focused = null; apply(); }
 
-      courseTree = data.courseTree;
-      rewardOptions = data.rewards;
+  function focusEl(el){
+    if (focused === el){ resetZoom(); return; }
+    const wr = world.getBoundingClientRect(), r = el.getBoundingClientRect();
+    const k = fit * z;
+    const x = (r.left - wr.left)/k, y = (r.top - wr.top)/k, w = r.width/k, h = r.height/k;
+    const nz = Math.min(3, Math.max(1.25, Math.min(W*0.86/w, H*0.82/h)));
+    z = nz; tx = W/2 - (x + w/2)*z; ty = H/2 - (y + h/2)*z;
+    focused = el; apply();
+  }
 
-      if (Object.keys(courseTree).length === 0) {
-        alert("🚨 錯誤：未能成功建立任何年級選項，請確認後台試算表的 A~D 欄是否都有填寫文字！");
-        return;
-      }
-      addStudentRow(false);
-    }).catch(function(err) {
-      showLoading(false);
-      alert("🚨 無法連線至 Google 試算表後台，錯誤訊息：\n" + err.message);
+  /* ---------- 換頁 ---------- */
+  slides.forEach((s, i) => {
+    const b = document.createElement('button');
+    b.title = `${i+1}. ${s.dataset.title}`;
+    b.setAttribute('aria-label', b.title);
+    b.onclick = () => go(i);
+    dotsBox.appendChild(b);
+  });
+  function go(n){
+    n = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((s, i) => {
+      s.classList.toggle('active', i === n);
+      s.classList.toggle('prev', i < n);
     });
+    // 重新觸發進場動畫
+    const s = slides[n];
+    s.querySelectorAll('.rv,.pop,.bus,.wheel,.track i,tr.need td').forEach(e => {
+      e.style.animation = 'none'; void e.offsetWidth; e.style.animation = '';
+    });
+    s.scrollTop = 0;
+    cur = n; resetZoom();
+    [...dotsBox.children].forEach((d, i) => d.classList.toggle('on', i === n));
+    document.getElementById('progress').style.width = ((n+1)/slides.length*100) + '%';
+    document.getElementById('pageno').textContent = `${n+1} / ${slides.length}　${s.dataset.title}`;
+    history.replaceState(null, '', '#' + (n+1));
+  }
+  const next = () => go(cur + 1), prev = () => go(cur - 1);
+
+  /* ---------- 事件 ---------- */
+  document.getElementById('nextBtn').onclick = next;
+  document.getElementById('prevBtn').onclick = prev;
+  document.getElementById('zoomIn').onclick = () => zoomAt(z * 1.25);
+  document.getElementById('zoomOut').onclick = () => zoomAt(z / 1.25);
+  document.getElementById('zoomReset').onclick = resetZoom;
+  document.getElementById('fsUp').onclick = () => setFs(fs + 0.15);
+  document.getElementById('fsDown').onclick = () => setFs(fs - 0.15);
+  const help = document.getElementById('help');
+  document.getElementById('helpBtn').onclick = () => help.classList.add('show');
+  help.onclick = () => help.classList.remove('show');
+  function toggleFS(){
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  }
+  document.getElementById('fsBtn').onclick = toggleFS;
+
+  addEventListener('keydown', e => {
+    if (help.classList.contains('show')){ help.classList.remove('show'); return; }
+    switch (e.key){
+      case 'ArrowRight': case 'PageDown': case ' ': case 'Enter': e.preventDefault(); next(); break;
+      case 'ArrowLeft': case 'PageUp': case 'Backspace': e.preventDefault(); prev(); break;
+      case 'Home': go(0); break;
+      case 'End': go(slides.length - 1); break;
+      case '+': case '=': mobile ? setFs(fs + 0.15) : zoomAt(z * 1.25); break;
+      case '-': case '_': mobile ? setFs(fs - 0.15) : zoomAt(z / 1.25); break;
+      case '0': case 'Escape': mobile ? setFs(1) : resetZoom(); break;
+      case 'f': case 'F': toggleFS(); break;
+      case '?': help.classList.add('show'); break;
+    }
+  });
+
+  // 換成舞台座標
+  const toStage = (cx, cy) => {
+    const r = stage.getBoundingClientRect();
+    return [(cx - r.left)/fit, (cy - r.top)/fit];
   };
 
-  // ---------- 與 Apps Script 溝通 ----------
-  // GET 用網址參數；POST 用 text/plain 送 JSON（不加自訂 header，避免瀏覽器跨網域預檢被擋）
-  async function api(method, payload) {
-    const data = Object.assign({ token: API_TOKEN }, payload);
-    let res;
-    if (method === 'GET') {
-      res = await fetch(API_URL + '?' + new URLSearchParams(data).toString());
-    } else {
-      res = await fetch(API_URL, { method: 'POST', body: JSON.stringify(data) });
+  // Ctrl + 滾輪 / 觸控板捏合縮放
+  stage.addEventListener('wheel', e => {
+    if (mobile) return;   // 手機版交給原生捲動
+    if (e.ctrlKey || e.metaKey){
+      e.preventDefault();
+      const [sx, sy] = toStage(e.clientX, e.clientY);
+      zoomAt(z * Math.exp(-e.deltaY * 0.01), sx, sy);
+    } else if (z > 1.01){
+      e.preventDefault();
+      tx -= e.deltaX / fit; ty -= e.deltaY / fit; focused = null;
+      world.classList.add('dragging'); apply();
+      clearTimeout(stage._wt); stage._wt = setTimeout(() => world.classList.remove('dragging'), 120);
     }
-    if (!res.ok) throw new Error('伺服器回應 ' + res.status);
-    const text = await res.text();
-    try { return JSON.parse(text); }
-    catch (e) { throw new Error('回傳的不是 JSON，請確認 Apps Script 部署時「誰可以存取」設為「所有人」。'); }
-  }
+  }, {passive:false});
 
-  $('#addStudentBtn').addEventListener('click', () => addStudentRow(false));
-  $('#copyStudentBtn').addEventListener('click', () => addStudentRow(true));
-
-  // ---------- 新增一列 ----------
-  function addStudentRow(copyPrev) {
-    const container = $('#studentContainer');
-    const prev = copyPrev ? container.lastElementChild : null;
-    const rowId = 'row_' + (++rowSeq);
-
-    const rowHtml = `
-      <div class="student-row new-row" id="${rowId}">
-        <div class="row-title">第 <span class="row-no"></span> 筆</div>
-        <button type="button" class="btn-close remove-btn" data-action="remove" aria-label="刪除此筆"></button>
-        <div class="row g-2">
-          <div class="col-md-2">
-            <label class="form-label small text-muted">1. 年級</label>
-            <select class="form-select select-grade" required>${buildOptions('年級', Object.keys(courseTree))}</select>
-          </div>
-          <div class="col-md-2">
-            <label class="form-label small text-muted">2. 組別</label>
-            <select class="form-select select-group" required disabled><option value="">請先選年級</option></select>
-          </div>
-          <div class="col-md-3">
-            <label class="form-label small text-muted">3. 分類</label>
-            <select class="form-select select-category" required disabled><option value="">請先選組別</option></select>
-          </div>
-          <div class="col-md-5">
-            <label class="form-label small text-muted">4. 課程名稱（最終記錄）</label>
-            <select class="form-select select-course" required disabled><option value="">請先選分類</option></select>
-          </div>
-        </div>
-        <div class="row g-2 mt-2">
-          <div class="col-6 col-md-2">
-            <input type="text" class="form-control field-class" placeholder="班級（如101）" required>
-          </div>
-          <div class="col-6 col-md-2">
-            <input type="number" class="form-control field-seat" placeholder="座號" min="1" required>
-          </div>
-          <div class="col-md-3">
-            <input type="text" class="form-control field-name" placeholder="學生姓名" required>
-          </div>
-          <div class="col-md-5">
-            <select class="form-select field-reward" required>${buildOptions('請選擇獎勵', rewardOptions)}</select>
-          </div>
-        </div>
-      </div>`;
-
-    container.insertAdjacentHTML('beforeend', rowHtml);
-    const row = document.getElementById(rowId);
-
-    // 只有一個年級 / 獎勵時自動選取
-    const gradeSel = $('.select-grade', row);
-    if (gradeSel.options.length === 2) { gradeSel.selectedIndex = 1; updateGroup(row); }
-    const rewardSel = $('.field-reward', row);
-    if (rewardSel.options.length === 2) rewardSel.selectedIndex = 1;
-
-    if (prev) copyFromRow(prev, row);
-
-    renumberRows();
-    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    // 複製時游標直接跳到座號，空白列則跳到第一個未選的欄位
-    const focusEl = prev ? $('.field-seat', row) : (row.querySelector('select:not([disabled]) option[value=""]:checked')?.parentElement || $('.field-class', row));
-    setTimeout(() => focusEl.focus(), 300);
-  }
-
-  function copyFromRow(src, dst) {
-    const steps = [
-      ['.select-grade', updateGroup],
-      ['.select-group', updateCategory],
-      ['.select-category', updateCourse],
-      ['.select-course', null]
-    ];
-    for (const [sel, next] of steps) {
-      const v = $(sel, src).value;
-      if (!v) break;
-      $(sel, dst).value = v;
-      if (next) next(dst);
+  // 拖曳平移 + 點擊聚焦
+  let down = null;
+  stage.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || e.target.closest('button')) return;
+    down = {x:e.clientX, y:e.clientY, tx, ty, moved:false};
+  });
+  addEventListener('pointermove', e => {
+    if (!down) return;
+    const dx = e.clientX - down.x, dy = e.clientY - down.y;
+    if (Math.hypot(dx, dy) > 6) down.moved = true;
+    if (down.moved && z > 1.01 && !mobile){
+      tx = down.tx + dx/fit; ty = down.ty + dy/fit; focused = null;
+      world.classList.add('dragging'); stage.classList.add('dragging'); apply();
     }
-    $('.field-class', dst).value = $('.field-class', src).value;
-    $('.field-reward', dst).value = $('.field-reward', src).value;
-  }
-
-  function renumberRows() {
-    const rows = $$('.student-row');
-    rows.forEach((r, i) => { $('.row-no', r).innerText = i + 1; });
-    $('#rowCount').innerText = `共 ${rows.length} 筆`;
-  }
-
-  // ---------- 連動選單（事件委派） ----------
-  $('#studentContainer').addEventListener('change', function(e) {
-    const row = e.target.closest('.student-row');
-    if (!row) return;
-    e.target.classList.remove('is-invalid');
-    if (e.target.matches('.select-grade')) updateGroup(row);
-    else if (e.target.matches('.select-group')) updateCategory(row);
-    else if (e.target.matches('.select-category')) updateCourse(row);
   });
-
-  $('#studentContainer').addEventListener('input', e => e.target.classList.remove('is-invalid'));
-
-  $('#studentContainer').addEventListener('click', function(e) {
-    if (e.target.dataset.action !== 'remove') return;
-    const row = e.target.closest('.student-row');
-    if ($$('.student-row').length <= 1) { alert('請至少保留一筆名單！'); return; }
-    row.remove();
-    renumberRows();
-  });
-
-  function updateGroup(row) {
-    const grade = $('.select-grade', row).value;
-    resetSelect($('.select-category', row), '請先選組別');
-    resetSelect($('.select-course', row), '請先選分類');
-    fillSelect($('.select-group', row), '選擇組別', Object.keys(courseTree[grade] || {}));
-    if ($('.select-group', row).value) updateCategory(row);
-  }
-
-  function updateCategory(row) {
-    const grade = $('.select-grade', row).value;
-    const group = $('.select-group', row).value;
-    resetSelect($('.select-course', row), '請先選分類');
-    fillSelect($('.select-category', row), '選擇分類', Object.keys((courseTree[grade] || {})[group] || {}));
-    if ($('.select-category', row).value) updateCourse(row);
-  }
-
-  function updateCourse(row) {
-    const grade = $('.select-grade', row).value;
-    const group = $('.select-group', row).value;
-    const cat = $('.select-category', row).value;
-    fillSelect($('.select-course', row), '選擇課程', ((courseTree[grade] || {})[group] || {})[cat] || []);
-  }
-
-  // ---------- 送出 ----------
-  $('#mainForm').addEventListener('submit', function(e) {
-    e.preventDefault();
-
-    // 檢查必填欄位，標紅並捲動到第一個錯誤處
-    const required = $$('#mainForm [required]');
-    required.forEach(el => el.classList.toggle('is-invalid', !el.value.trim()));
-    const firstBad = required.find(el => !el.value.trim());
-    if (firstBad) {
-      firstBad.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      setTimeout(() => firstBad.focus(), 300);
-      alert('還有欄位未填寫完整（已用紅框標示）。');
+  addEventListener('pointerup', e => {
+    if (!down) return;
+    const d = down; down = null;
+    world.classList.remove('dragging'); stage.classList.remove('dragging');
+    if (d.moved){
+      // 未放大時左右滑動換頁（水平位移需明顯大於垂直，避免捲動時誤觸）
+      const dx = e.clientX - d.x, dy = e.clientY - d.y;
+      if (z <= 1.01 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) dx < 0 ? next() : prev();
       return;
     }
-
-    const teacher = $('#teacher').value.trim();
-    const records = $$('.student-row').map(row => ({
-      course: $('.select-course', row).value,
-      className: $('.field-class', row).value.trim(),
-      seatNumber: $('.field-seat', row).value.trim(),
-      studentName: $('.field-name', row).value.trim(),
-      reward: $('.field-reward', row).value
-    }));
-
-    if (!confirm(`確定要送出 ${records.length} 筆資料嗎？`)) return;
-
-    localStorage.setItem(TEACHER_KEY, teacher);
-    const submitBtn = $('#submitBtn');
-    submitBtn.disabled = true;
-    submitBtn.innerText = '資料寫入中...';
-    showLoading(true, '資料寫入中，請勿關閉頁面...');
-
-    const done = () => {
-      showLoading(false);
-      submitBtn.disabled = false;
-      submitBtn.innerText = '確認並送出資料';
-    };
-
-    api('POST', { action: 'saveData', teacher: teacher, records: records }).then(function(response) {
-      done();
-      if (response.success) {
-        alert('✅ 成功匯入 ' + response.count + ' 筆小老師紀錄！');
-        $('#studentContainer').innerHTML = '';
-        addStudentRow(false);
-      } else {
-        alert('錯誤：' + response.error);
-      }
-    }).catch(function(err) {
-      done();
-      alert('🚨 送出失敗（資料未清除，可再試一次）：\n' + err.message);
-    });
+    if (mobile) return;   // 手機版：點一下不換頁、不放大，避免捲動時誤觸
+    if (e.target.closest('button')) return;
+    const el = e.target.closest('.zoomable');
+    if (el && slides[cur].contains(el)) focusEl(el);   // 點卡片：放大
+    else if (z > 1.01) resetZoom();                     // 放大中點空白：還原
+    else next();                                        // 點空白處：下一頁
+  });
+  // 右鍵：上一頁
+  addEventListener('pointercancel', () => { down = null; });
+  stage.addEventListener('contextmenu', e => {
+    if (mobile) return;   // 手機長按保留原生選單（可複製文字）
+    e.preventDefault();
+    if (z > 1.01) resetZoom(); else prev();
   });
 
-  // 有填資料時離開頁面提醒
-  window.addEventListener('beforeunload', function(e) {
-    const hasData = $$('.field-name').some(el => el.value.trim());
-    if (hasData) { e.preventDefault(); e.returnValue = ''; }
-  });
+  // 複製帳號
+  const copyBtn = document.getElementById('copyBtn');
+  const toast = document.getElementById('toast');
+  copyBtn.addEventListener('pointerup', e => e.stopPropagation());
+  copyBtn.onclick = async e => {
+    e.stopPropagation();
+    const txt = document.getElementById('acctNo').textContent.replace(/[^0-9]/g, '');
+    try { await navigator.clipboard.writeText(txt); }
+    catch { const t = document.createElement('textarea'); t.value = txt; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+    copyBtn.classList.add('ok'); copyBtn.textContent = '✅ 已複製 ' + txt;
+    showToast('帳號已複製到剪貼簿');
+    setTimeout(() => { copyBtn.classList.remove('ok'); copyBtn.textContent = '📋 複製帳號'; }, 2200);
+  };
+  function showToast(msg){
+    toast.textContent = msg; toast.classList.add('show');
+    clearTimeout(toast._t); toast._t = setTimeout(() => toast.classList.remove('show'), 1800);
+  }
+
+  // 截止倒數（以 115/12/23 = 2026/12/23 為準）
+  (function countdown(){
+    const el = document.getElementById('countdown');
+    const today = new Date(); today.setHours(0,0,0,0);
+    const dl = new Date(2026, 11, 23);
+    const days = Math.round((dl - today) / 86400000);
+    el.textContent = days > 0 ? `還剩 ${days} 天` : days === 0 ? '今天截止！' : '已截止';
+  })();
+
+  // 控制列閒置淡出
+  const bar = document.getElementById('bar');
+  let idleT;
+  const wake = () => { bar.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => bar.classList.add('idle'), 3500); };
+  addEventListener('pointermove', wake); addEventListener('keydown', wake);
+
+  addEventListener('resize', resize);
+  document.body.style.setProperty('--fs', fs);
+  resize();
+  const start = parseInt(location.hash.slice(1), 10);
+  go(Number.isFinite(start) ? start - 1 : 0);
+  wake();
+})();
 </script>
-
 </body>
 </html>
